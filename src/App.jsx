@@ -9,6 +9,8 @@ import logoAsset from './assets/eden-logo.webp'
 const blankItem = () => ({ id: crypto.randomUUID(), description: '', qty: '', rate: '' })
 const savedBillKey = 'edenSchoolBill'
 const hasValue = (value) => value != null && value !== ''
+const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const maxClassDays = 2
 
 const blankBill = () => ({
   receiptNo: '',
@@ -20,6 +22,8 @@ const blankBill = () => ({
   mobile: '',
   level: '',
   instrument: '',
+  classType: '',
+  classDays: [],
   batch: '',
   startTime: '',
   endTime: '',
@@ -44,8 +48,10 @@ export default function App() {
   const [bill, setBill] = useState(blankBill)
   const [preview, setPreview] = useState(false)
   const [notice, setNotice] = useState('')
-  const { items, schoolAddress, ...receiptFields } = bill
-  const hasBillEntries = Object.values(receiptFields).some(hasValue) ||
+  const { classDays, items, schoolAddress, ...receiptFields } = bill
+  const selectedDays = daysOfWeek.filter(day => classDays.includes(day))
+  const classSchedule = selectedDays.join(', ') || bill.batch
+  const hasBillEntries = classDays.length > 0 || Object.values(receiptFields).some(hasValue) ||
     items.some(({ description, qty, rate }) => [description, qty, rate].some(hasValue))
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 3200); return () => window.clearTimeout(timer) }, [notice])
   useEffect(() => { const closeOnEscape = event => { if (event.key === 'Escape') setPreview(false) }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape) }, [])
@@ -58,6 +64,14 @@ export default function App() {
   const paymentStatus = total > 0 && Number(bill.paid) >= total ? 'Paid in Full' : Number(bill.paid) > 0 ? 'Partially Paid' : 'Pending'
   const status = hasBalance ? paymentStatus : ''
   const update = (key, value) => setBill(current => ({ ...current, [key]: value }))
+  const toggleClassDay = (day) => setBill(current => {
+    const days = current.classDays
+    if (days.includes(day)) {
+      return { ...current, classDays: days.filter(selected => selected !== day) }
+    }
+    if (days.length >= maxClassDays) return current
+    return { ...current, classDays: [...days, day], batch: '' }
+  })
   const updateItem = (id, key, value) => setBill(current => ({ ...current, items: current.items.map(item => item.id === id ? { ...item, [key]: value } : item) }))
   const addItem = () => setBill(current => ({ ...current, items: [...current.items, blankItem()] }))
   const removeItem = (id) => setBill(current => ({ ...current, items: current.items.length > 1 ? current.items.filter(item => item.id !== id) : [blankItem()] }))
@@ -83,8 +97,9 @@ export default function App() {
         setNotice('No saved bill in this browser')
         return
       }
-      const { logo: _legacyLogo, ...savedBill } = JSON.parse(saved) ?? {}
-      setBill({ ...blankBill(), ...savedBill })
+      const { logo: _legacyLogo, classDays: savedDays, ...savedBill } = JSON.parse(saved) ?? {}
+      const validDays = Array.isArray(savedDays) ? daysOfWeek.filter(day => savedDays.includes(day)) : []
+      setBill({ ...blankBill(), ...savedBill, classDays: validDays.slice(0, maxClassDays) })
       setNotice('Saved bill loaded')
     } catch {
       setNotice('Saved bill could not be loaded')
@@ -129,8 +144,23 @@ export default function App() {
             <Field label="Mobile Number"><Input type="tel" placeholder="Student / parent contact" value={bill.mobile} onChange={e => update('mobile', e.target.value)}/></Field>
             <Field label="Student Level"><Select value={bill.level} onChange={e => update('level', e.target.value)}><option value="">Select level</option><option>Beginner</option><option>Intermediate</option><option>Professional</option></Select></Field>
             <Field label="Instrument"><Select value={bill.instrument} onChange={e => update('instrument', e.target.value)}><option value="">Select instrument</option><option>Keyboard</option><option>Guitar</option><option>Ukulele</option><option>Tabla</option><option>Music Theory</option><option>Vocal / Singing</option><option>Other</option></Select></Field>
-            <Field label="Class Days / Batch"><Input placeholder="e.g. Mon, Wed, Fri / Evening batch" value={bill.batch} onChange={e => update('batch', e.target.value)}/></Field>
+            <Field label="Type of Class"><Select value={bill.classType} onChange={e => update('classType', e.target.value)}><option value="">Select class type</option><option>Online</option><option>Offline</option></Select></Field>
             <Field label="Class Time"><div className="time-fields"><Input aria-label="Class start time" type="time" value={bill.startTime} onChange={e => update('startTime', e.target.value)}/><span>to</span><Input aria-label="Class end time" type="time" value={bill.endTime} onChange={e => update('endTime', e.target.value)}/></div></Field>
+            <fieldset className="class-days no-print" aria-describedby="class-days-limit">
+              <legend>Class Days / Batch</legend>
+              <p id="class-days-limit">Select up to two days per week.</p>
+              <div className="weekday-options">
+                {daysOfWeek.map(day => {
+                  const checked = classDays.includes(day)
+                  return <label className="weekday-option" key={day}>
+                    <input type="checkbox" checked={checked} disabled={!checked && classDays.length >= maxClassDays} onChange={() => toggleClassDay(day)}/>
+                    {day}
+                  </label>
+                })}
+              </div>
+              {bill.batch && !classDays.length && <p>Saved schedule: {bill.batch}</p>}
+            </fieldset>
+            <div className="class-days-print"><strong>Class Days / Batch</strong> {classSchedule || '—'}</div>
           </div>
         </section>
         <section className="fees-section">
@@ -163,6 +193,6 @@ export default function App() {
       <div className="page-footnote no-print"><CalendarDays size={14}/> Your bill is ready to print or save as a PDF from your device.</div>
     </div>
     {notice && <div className="toast no-print" role="status" onAnimationEnd={() => {}}><Check size={15}/>{notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification"><X size={14}/></button></div>}
-    {preview && <div className="modal-backdrop no-print" onMouseDown={e => { if (e.target === e.currentTarget) setPreview(false) }}><div className="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"><div className="modal-header"><div><span className="eyebrow">RECEIPT REVIEW</span><h2 id="preview-title">Bill preview</h2><p>Review items and amounts before printing.</p></div><Button variant="ghost" size="icon" onClick={() => setPreview(false)} aria-label="Close preview"><X size={18}/></Button></div><div className="preview-summary"><div><span>Student</span><strong>{bill.studentName || 'Not entered'}</strong></div><div><span>Receipt</span><strong>{bill.receiptNo || 'Not set'}</strong></div><div><span>Date</span><strong>{dateLabel(bill.billDate)}</strong></div><div><span>Instrument</span><strong>{bill.instrument || 'Not selected'}</strong></div><div><span>Level</span><strong>{bill.level || 'Not selected'}</strong></div><div><span>Class time</span><strong>{bill.startTime || bill.endTime ? `${bill.startTime || '—'} to ${bill.endTime || '—'}` : 'Not set'}</strong></div></div><div className="preview-list"><div className="preview-list-header"><span>FEE ITEM</span><span>QTY</span><span>RATE</span><span>AMOUNT</span></div>{bill.items.filter(i => i.description || i.rate).map(item => <div className="preview-list-row" key={item.id}><span>{item.description || '(No description entered)'}</span><span>{item.qty}</span><span>{optionalMoney(item.rate)}</span><strong>{optionalMoney(feeAmount(item))}</strong></div>)}{bill.items.every(i => !i.description && !i.rate) && <div className="preview-empty">No fee items added yet. Add an item and enter its rate to see it here.</div>}</div><div className="preview-totals"><div><span>Subtotal</span><strong>{optionalMoney(hasFeeAmount ? subtotal : '')}</strong></div><div><span>Discount</span><strong>{optionalMoney(bill.discount)}</strong></div><div><span>Total fee</span><strong>{optionalMoney(hasTotal ? total : '')}</strong></div><div><span>Paid</span><strong>{optionalMoney(bill.paid)}</strong></div><div className="preview-balance"><span>Balance due</span><strong>{optionalMoney(hasBalance ? balance : '')}</strong></div></div><div className="modal-actions"><Button variant="outline" onClick={() => setPreview(false)}>Back to edit</Button><Button variant="default" onClick={() => { setPreview(false); window.print() }}><Printer size={16}/> Print / Save PDF</Button></div></div></div>}
+    {preview && <div className="modal-backdrop no-print" onMouseDown={e => { if (e.target === e.currentTarget) setPreview(false) }}><div className="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"><div className="modal-header"><div><span className="eyebrow">RECEIPT REVIEW</span><h2 id="preview-title">Bill preview</h2><p>Review items and amounts before printing.</p></div><Button variant="ghost" size="icon" onClick={() => setPreview(false)} aria-label="Close preview"><X size={18}/></Button></div><div className="preview-summary"><div><span>Student</span><strong>{bill.studentName || 'Not entered'}</strong></div><div><span>Receipt</span><strong>{bill.receiptNo || 'Not set'}</strong></div><div><span>Date</span><strong>{dateLabel(bill.billDate)}</strong></div><div><span>Instrument</span><strong>{bill.instrument || 'Not selected'}</strong></div><div><span>Level</span><strong>{bill.level || 'Not selected'}</strong></div><div><span>Type of Class</span><strong>{bill.classType || 'Not selected'}</strong></div><div><span>Class Days / Batch</span><strong>{classSchedule || 'Not selected'}</strong></div><div><span>Class time</span><strong>{bill.startTime || bill.endTime ? `${bill.startTime || '—'} to ${bill.endTime || '—'}` : 'Not set'}</strong></div></div><div className="preview-list"><div className="preview-list-header"><span>FEE ITEM</span><span>QTY</span><span>RATE</span><span>AMOUNT</span></div>{bill.items.filter(i => i.description || i.rate).map(item => <div className="preview-list-row" key={item.id}><span>{item.description || '(No description entered)'}</span><span>{item.qty}</span><span>{optionalMoney(item.rate)}</span><strong>{optionalMoney(feeAmount(item))}</strong></div>)}{bill.items.every(i => !i.description && !i.rate) && <div className="preview-empty">No fee items added yet. Add an item and enter its rate to see it here.</div>}</div><div className="preview-totals"><div><span>Subtotal</span><strong>{optionalMoney(hasFeeAmount ? subtotal : '')}</strong></div><div><span>Discount</span><strong>{optionalMoney(bill.discount)}</strong></div><div><span>Total fee</span><strong>{optionalMoney(hasTotal ? total : '')}</strong></div><div><span>Paid</span><strong>{optionalMoney(bill.paid)}</strong></div><div className="preview-balance"><span>Balance due</span><strong>{optionalMoney(hasBalance ? balance : '')}</strong></div></div><div className="modal-actions"><Button variant="outline" onClick={() => setPreview(false)}>Back to edit</Button><Button variant="default" onClick={() => { setPreview(false); window.print() }}><Printer size={16}/> Print / Save PDF</Button></div></div></div>}
   </main>
 }
