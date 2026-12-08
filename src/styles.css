@@ -11,3 +11,76 @@
 .default-school-logo {
   filter: brightness(0.56) saturate(1.15);
 }
+
+.class-days {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.class-days legend,
+.class-days-print strong {
+  color: #627168;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.class-days p {
+  margin: 4px 0 8px;
+  color: #627168;
+  font-size: 11px;
+}
+
+.weekday-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.weekday-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #d8e1d9;
+  border-radius: 8px;
+  background: white;
+  color: #31483b;
+  font-size: 11px;
+}
+
+.weekday-option input {
+  margin: 0;
+  accent-color: #0b5a42;
+}
+
+.weekday-option:has(input:checked) {
+  background: #eaf2ec;
+  border-color: #8caf9c;
+}
+
+.weekday-option:has(input:disabled) {
+  background: #f1f2ef;
+  color: #69736b;
+}
+
+.class-days-print {
+  display: none;
+}
+
+@media print {
+  .class-days-print {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    grid-column: 1 / -1;
+    color: #17231e;
+    font-size: 11px;
+  }
+
+  .class-days-print strong {
+    min-width: 111px;
+  }
+}
