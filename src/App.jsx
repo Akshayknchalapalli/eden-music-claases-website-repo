@@ -1,15 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Check, ChevronDown, CircleDollarSign, Download, Eye, FilePlus2, FileText, ImagePlus, Music2, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, Check, ChevronDown, CircleDollarSign, Download, Eye, FilePlus2, FileText, Music2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Select } from './components/ui/select'
 import { Card } from './components/ui/card'
-import logoAsset from './assets/eden-logo.jpg'
+import logoAsset from './assets/eden-logo.webp'
 
-const today = () => new Date().toISOString().slice(0, 10)
-const makeReceipt = () => `ESM-${String(Date.now()).slice(-6)}`
-const blankBill = () => ({ receiptNo: makeReceipt(), billDate: today(), academicYear: '2026–2027', dueDate: '', studentName: '', guardian: '', mobile: '', level: '', instrument: '', batch: '', startTime: '', endTime: '', items: [{ id: crypto.randomUUID(), description: 'Monthly Music Tuition Fee', qty: 1, rate: '' }], discount: 0, paid: 0, paymentMode: 'Cash', transactionId: '', receivedBy: 'Joshua Jonathan', notes: '', logo: '', schoolAddress: 'Door No. 50-40-26, Bhanu Prakash Nilayam, 2nd Floor, Konaseema Street, TPT Colony, Seethamadhara, Opp. AP Grameena Bank, Visakhapatnam, AP – 530013, India' })
+const blankItem = () => ({ id: crypto.randomUUID(), description: '', qty: '', rate: '' })
+const savedBillKey = 'edenSchoolBill'
+const hasValue = (value) => value != null && value !== ''
+
+const blankBill = () => ({
+  receiptNo: '',
+  billDate: '',
+  academicYear: '',
+  dueDate: '',
+  studentName: '',
+  guardian: '',
+  mobile: '',
+  level: '',
+  instrument: '',
+  batch: '',
+  startTime: '',
+  endTime: '',
+  items: [blankItem()],
+  discount: '',
+  paid: '',
+  paymentMode: '',
+  transactionId: '',
+  receivedBy: '',
+  notes: '',
+  schoolAddress: 'Door No. 50-40-26, Bhanu Prakash Nilayam, 2nd Floor, Konaseema Street, TPT Colony, Seethamadhara, Opp. AP Grameena Bank, Visakhapatnam, AP – 530013, India',
+})
 const money = (value) => `₹${(Number(value) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const optionalMoney = (value) => value === '' ? '—' : money(value)
+const feeAmount = (item) => item.qty === '' || item.rate === '' ? '' : (Number(item.qty) || 0) * (Number(item.rate) || 0)
 const dateLabel = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
 function Field({ label, children, className = '' }) { return <label className={`field ${className}`}><span>{label}</span>{children}</label> }
@@ -19,49 +44,77 @@ export default function App() {
   const [bill, setBill] = useState(blankBill)
   const [preview, setPreview] = useState(false)
   const [notice, setNotice] = useState('')
-  const logoRef = useRef(null)
+  const { items, schoolAddress, ...receiptFields } = bill
+  const hasBillEntries = Object.values(receiptFields).some(hasValue) ||
+    items.some(({ description, qty, rate }) => [description, qty, rate].some(hasValue))
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 3200); return () => window.clearTimeout(timer) }, [notice])
   useEffect(() => { const closeOnEscape = event => { if (event.key === 'Escape') setPreview(false) }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape) }, [])
-  const subtotal = useMemo(() => bill.items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.rate) || 0), 0), [bill.items])
+  const subtotal = useMemo(() => bill.items.reduce((sum, item) => sum + (feeAmount(item) || 0), 0), [bill.items])
+  const hasFeeAmount = bill.items.some(item => feeAmount(item) !== '')
+  const hasTotal = hasFeeAmount || bill.discount !== ''
+  const hasBalance = hasTotal || bill.paid !== ''
   const total = Math.max(0, subtotal - Math.max(0, Number(bill.discount) || 0))
   const balance = Math.max(0, total - Math.max(0, Number(bill.paid) || 0))
-  const status = total > 0 && Number(bill.paid) >= total ? 'Paid in Full' : Number(bill.paid) > 0 ? 'Partially Paid' : 'Pending'
+  const paymentStatus = total > 0 && Number(bill.paid) >= total ? 'Paid in Full' : Number(bill.paid) > 0 ? 'Partially Paid' : 'Pending'
+  const status = hasBalance ? paymentStatus : ''
   const update = (key, value) => setBill(current => ({ ...current, [key]: value }))
   const updateItem = (id, key, value) => setBill(current => ({ ...current, items: current.items.map(item => item.id === id ? { ...item, [key]: value } : item) }))
-  const addItem = () => setBill(current => ({ ...current, items: [...current.items, { id: crypto.randomUUID(), description: '', qty: 1, rate: '' }] }))
-  const removeItem = (id) => setBill(current => ({ ...current, items: current.items.length > 1 ? current.items.filter(item => item.id !== id) : [{ id: crypto.randomUUID(), description: '', qty: 1, rate: '' }] }))
-  const newBill = () => { setBill(blankBill()); setNotice('New receipt started') }
-  const clearForm = () => { const next = blankBill(); next.receiptNo = ''; next.billDate = ''; next.items = [{ id: crypto.randomUUID(), description: '', qty: 1, rate: '' }]; next.academicYear = ''; next.receivedBy = ''; next.schoolAddress = bill.schoolAddress; setBill(next); setNotice('Form cleared') }
-  const saveBill = () => { localStorage.setItem('edenSchoolBill', JSON.stringify(bill)); setNotice('Receipt saved on this device') }
-  const loadBill = () => { const saved = localStorage.getItem('edenSchoolBill'); if (!saved) { setNotice('No saved receipt found on this device'); return } try { const parsed = JSON.parse(saved); setBill({ ...blankBill(), ...parsed }); setNotice('Saved receipt loaded') } catch { setNotice('Saved receipt could not be read') } }
-  const uploadLogo = (event) => { const file = event.target.files?.[0]; if (!file) return; if (!file.type.startsWith('image/')) { setNotice('Choose an image file for the logo'); return } const reader = new FileReader(); reader.onload = () => { update('logo', reader.result); setNotice('School logo updated') }; reader.readAsDataURL(file); event.target.value = '' }
+  const addItem = () => setBill(current => ({ ...current, items: [...current.items, blankItem()] }))
+  const removeItem = (id) => setBill(current => ({ ...current, items: current.items.length > 1 ? current.items.filter(item => item.id !== id) : [blankItem()] }))
+  const newBill = () => {
+    if (!hasBillEntries) return
+    setBill(blankBill())
+    setNotice('New receipt started')
+  }
+  const clearForm = () => { setBill({ ...blankBill(), schoolAddress }); setNotice('Form cleared') }
+  const saveBill = () => {
+    if (!hasBillEntries) return
+    try {
+      localStorage.setItem(savedBillKey, JSON.stringify(bill))
+      setNotice('Bill saved in this browser')
+    } catch {
+      setNotice('Bill could not be saved in this browser')
+    }
+  }
+  const loadBill = () => {
+    try {
+      const saved = localStorage.getItem(savedBillKey)
+      if (!saved) {
+        setNotice('No saved bill in this browser')
+        return
+      }
+      const { logo: _legacyLogo, ...savedBill } = JSON.parse(saved) ?? {}
+      setBill({ ...blankBill(), ...savedBill })
+      setNotice('Saved bill loaded')
+    } catch {
+      setNotice('Saved bill could not be loaded')
+    }
+  }
 
   return <main className="app-shell">
     <div className="toolbar no-print">
       <div className="toolbar-brand"><div className="toolbar-mark"><Music2 size={19}/></div><div><strong>Eden School of Music</strong><small>Student fee receipt</small></div></div>
       <div className="toolbar-actions">
         <Button variant="outline" className="tool-button" onClick={() => setPreview(true)}><Eye size={16}/> Preview</Button>
-        <Button variant="outline" className="tool-button" onClick={newBill}><FilePlus2 size={16}/> New Bill</Button>
-        <Button variant="outline" className="tool-button" onClick={saveBill}><Save size={16}/> Save Bill</Button>
+        <Button variant="outline" className="tool-button" disabled={!hasBillEntries} onClick={newBill}><FilePlus2 size={16}/> New Bill</Button>
+        <Button variant="outline" className="tool-button" disabled={!hasBillEntries} onClick={saveBill}><Save size={16}/> Save Bill</Button>
         <Button variant="outline" className="tool-button" onClick={loadBill}><Download size={16}/> Load Saved</Button>
         <Button variant="ghost" className="tool-button clear-button" onClick={clearForm}><Trash2 size={15}/> Clear</Button>
         <Button variant="gold" className="print-button" onClick={() => window.print()}><Printer size={16}/> Print / Save PDF</Button>
       </div>
     </div>
     <div className="page-wrap">
-      <div className="workspace-title no-print"><div><p className="eyebrow">ADMINISTRATION <span>•</span> BILLING</p><h1>Student fee receipt</h1><p className="subtitle">Prepare a polished payment record for your music students.</p></div><div className="secure-badge"><span></span>Saved locally on this device</div></div>
+      <div className="workspace-title no-print"><div><p className="eyebrow">ADMINISTRATION <span>•</span> BILLING</p><h1>Student fee receipt</h1><p className="subtitle">Prepare a polished payment record for your music students.</p></div><div className="secure-badge"><span></span>One saved bill per browser</div></div>
       <Card className="receipt-sheet">
         <div className="receipt-topline"/>
         <header className="receipt-header">
           <div className="brand-block">
-            {bill.logo ? <img className="school-logo uploaded-logo" src={bill.logo} alt="Uploaded school logo"/> : <img className="school-logo" src={logoAsset} alt="Eden School of Music logo"/>}
+            <img className="school-logo default-school-logo" src={logoAsset} alt="Eden School of Music logo"/>
             <div className="tagline">LEARN <i>•</i> PRACTICE <i>•</i> GROW</div>
-            <Button variant="ghost" size="sm" className="upload-logo no-print" onClick={() => logoRef.current?.click()}><ImagePlus size={14}/> Change logo</Button>
-            <input ref={logoRef} type="file" accept="image/*" hidden onChange={uploadLogo}/>
           </div>
           <div className="school-contact"><div className="contact-label">STUDENT FEE RECEIPT</div><div>Music Lessons <i>•</i> Instrument Training</div><div className="school-address">{bill.schoolAddress}</div><div><strong>Contact:</strong> 9849982367 / 7799184847</div></div>
         </header>
-        <div className="receipt-title"><div className="receipt-title-icon"><FileText size={18}/></div><div><h2>FEE RECEIPT / INVOICE</h2><p>OFFICIAL PAYMENT RECORD <span>•</span> KEEP THIS RECEIPT FOR YOUR REFERENCE</p></div><div className="receipt-status"><span className={`status-dot ${status === 'Paid in Full' ? 'paid' : status === 'Pending' ? 'pending' : ''}`}></span>{status}</div></div>
+        <div className="receipt-title"><div className="receipt-title-icon"><FileText size={18}/></div><div><h2>FEE RECEIPT / INVOICE</h2><p>OFFICIAL PAYMENT RECORD <span>•</span> KEEP THIS RECEIPT FOR YOUR REFERENCE</p></div><div className="receipt-status">{status && <span className={`status-dot ${status === 'Paid in Full' ? 'paid' : status === 'Pending' ? 'pending' : ''}`}></span>}{status || '—'}</div></div>
         <div className="meta-grid">
           <Field label="Receipt No."><Input placeholder="ESM-0001" value={bill.receiptNo} onChange={e => update('receiptNo', e.target.value)}/></Field>
           <Field label="Date"><Input type="date" value={bill.billDate} onChange={e => update('billDate', e.target.value)}/></Field>
@@ -83,24 +136,24 @@ export default function App() {
         <section className="fees-section">
           <SectionHeading trailing={<span className="fee-count">{bill.items.length} {bill.items.length === 1 ? 'item' : 'items'}</span>}>FEE DETAILS</SectionHeading>
           <div className="table-scroll"><table className="fee-table"><thead><tr><th>DESCRIPTION</th><th className="align-right qty-col">QTY</th><th className="align-right rate-col">RATE (₹)</th><th className="align-right amount-col">AMOUNT (₹)</th><th className="remove-col no-print"></th></tr></thead><tbody>
-            {bill.items.map((item, index) => { const amount = (Number(item.qty) || 0) * (Number(item.rate) || 0); return <tr key={item.id}><td><Input aria-label={`Fee description ${index + 1}`} className="table-input description-input" placeholder="e.g. Monthly Keyboard Tuition Fee" value={item.description} onChange={e => updateItem(item.id, 'description', e.target.value)}/></td><td><Input aria-label={`Quantity ${index + 1}`} className="table-input number-input" type="number" min="0" value={item.qty} onChange={e => updateItem(item.id, 'qty', e.target.value)}/></td><td><Input aria-label={`Rate ${index + 1}`} className="table-input number-input" type="number" min="0" step="0.01" placeholder="0.00" value={item.rate} onChange={e => updateItem(item.id, 'rate', e.target.value)}/></td><td className="line-amount">{money(amount)}</td><td className="no-print"><Button variant="destructive" size="icon" className="remove-item" aria-label={`Remove fee item ${index + 1}`} onClick={() => removeItem(item.id)}><X size={15}/></Button></td></tr> })}
+            {bill.items.map((item, index) => { const amount = feeAmount(item); return <tr key={item.id}><td><Input aria-label={`Fee description ${index + 1}`} className="table-input description-input" placeholder="e.g. Monthly Keyboard Tuition Fee" value={item.description} onChange={e => updateItem(item.id, 'description', e.target.value)}/></td><td><Input aria-label={`Quantity ${index + 1}`} className="table-input number-input" type="number" min="0" placeholder="Qty" value={item.qty} onChange={e => updateItem(item.id, 'qty', e.target.value)}/></td><td><Input aria-label={`Rate ${index + 1}`} className="table-input number-input" type="number" min="0" step="0.01" placeholder="Rate" value={item.rate} onChange={e => updateItem(item.id, 'rate', e.target.value)}/></td><td className="line-amount">{optionalMoney(amount)}</td><td className="no-print"><Button variant="destructive" size="icon" className="remove-item" aria-label={`Remove fee item ${index + 1}`} onClick={() => removeItem(item.id)}><X size={15}/></Button></td></tr> })}
           </tbody></table></div>
           <Button variant="secondary" size="sm" className="add-item no-print" onClick={addItem}><Plus size={15}/> Add fee / item</Button>
         </section>
         <div className="totals-area"><div className="totals-card">
-          <div className="total-row"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
-          <div className="total-row"><label htmlFor="discount">Discount (₹)</label><Input id="discount" className="money-input" type="number" min="0" value={bill.discount} onChange={e => update('discount', e.target.value)}/></div>
-          <div className="total-row total-fee"><span>Total Fee</span><strong>{money(total)}</strong></div>
-          <div className="total-row"><label htmlFor="paid">Amount Paid (₹)</label><Input id="paid" className="money-input" type="number" min="0" value={bill.paid} onChange={e => update('paid', e.target.value)}/></div>
-          <div className="total-row balance-row"><span>Balance Due</span><strong>{money(balance)}</strong></div>
+          <div className="total-row"><span>Subtotal</span><strong>{optionalMoney(hasFeeAmount ? subtotal : '')}</strong></div>
+          <div className="total-row"><label htmlFor="discount">Discount (₹)</label><Input id="discount" className="money-input" type="number" min="0" placeholder="Discount" value={bill.discount} onChange={e => update('discount', e.target.value)}/></div>
+          <div className="total-row total-fee"><span>Total Fee</span><strong>{optionalMoney(hasTotal ? total : '')}</strong></div>
+          <div className="total-row"><label htmlFor="paid">Amount Paid (₹)</label><Input id="paid" className="money-input" type="number" min="0" placeholder="Amount paid" value={bill.paid} onChange={e => update('paid', e.target.value)}/></div>
+          <div className="total-row balance-row"><span>Balance Due</span><strong>{optionalMoney(hasBalance ? balance : '')}</strong></div>
         </div></div>
         <section className="payment-card">
           <SectionHeading trailing={<span className="section-icon"><CircleDollarSign size={15}/></span>}>PAYMENT INFORMATION</SectionHeading>
           <div className="payment-grid">
-            <Field label="Payment Mode"><Select value={bill.paymentMode} onChange={e => update('paymentMode', e.target.value)}><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option><option>Other</option></Select></Field>
+            <Field label="Payment Mode"><Select value={bill.paymentMode} onChange={e => update('paymentMode', e.target.value)}><option value="">Select payment mode</option><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option><option>Other</option></Select></Field>
             <Field label="Transaction ID"><Input placeholder="UPI / transaction reference" value={bill.transactionId} onChange={e => update('transactionId', e.target.value)}/></Field>
-            <Field label="Payment Status"><div className="readonly-status"><span className={`status-dot ${status === 'Paid in Full' ? 'paid' : status === 'Pending' ? 'pending' : ''}`}></span>{status}<ChevronDown size={14}/></div></Field>
-            <Field label="Received By"><Input value={bill.receivedBy} onChange={e => update('receivedBy', e.target.value)}/></Field>
+            <Field label="Payment Status"><div className="readonly-status">{status && <span className={`status-dot ${status === 'Paid in Full' ? 'paid' : status === 'Pending' ? 'pending' : ''}`}></span>}{status || '—'}<ChevronDown size={14}/></div></Field>
+            <Field label="Received By"><Input placeholder="Enter recipient name" value={bill.receivedBy} onChange={e => update('receivedBy', e.target.value)}/></Field>
           </div>
         </section>
         <Field label="Notes / Fee Period" className="notes-field"><Input placeholder="e.g. Tuition fee for December 2026" value={bill.notes} onChange={e => update('notes', e.target.value)}/></Field>
@@ -110,6 +163,6 @@ export default function App() {
       <div className="page-footnote no-print"><CalendarDays size={14}/> Your bill is ready to print or save as a PDF from your device.</div>
     </div>
     {notice && <div className="toast no-print" role="status" onAnimationEnd={() => {}}><Check size={15}/>{notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification"><X size={14}/></button></div>}
-    {preview && <div className="modal-backdrop no-print" onMouseDown={e => { if (e.target === e.currentTarget) setPreview(false) }}><div className="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"><div className="modal-header"><div><span className="eyebrow">RECEIPT REVIEW</span><h2 id="preview-title">Bill preview</h2><p>Review items and amounts before printing.</p></div><Button variant="ghost" size="icon" onClick={() => setPreview(false)} aria-label="Close preview"><X size={18}/></Button></div><div className="preview-summary"><div><span>Student</span><strong>{bill.studentName || 'Not entered'}</strong></div><div><span>Receipt</span><strong>{bill.receiptNo || 'Not set'}</strong></div><div><span>Date</span><strong>{dateLabel(bill.billDate)}</strong></div><div><span>Instrument</span><strong>{bill.instrument || 'Not selected'}</strong></div><div><span>Level</span><strong>{bill.level || 'Not selected'}</strong></div><div><span>Class time</span><strong>{bill.startTime || bill.endTime ? `${bill.startTime || '—'} to ${bill.endTime || '—'}` : 'Not set'}</strong></div></div><div className="preview-list"><div className="preview-list-header"><span>FEE ITEM</span><span>QTY</span><span>RATE</span><span>AMOUNT</span></div>{bill.items.filter(i => i.description || i.rate).map(item => <div className="preview-list-row" key={item.id}><span>{item.description || '(No description entered)'}</span><span>{item.qty}</span><span>{money(item.rate)}</span><strong>{money((Number(item.qty) || 0) * (Number(item.rate) || 0))}</strong></div>)}{bill.items.every(i => !i.description && !i.rate) && <div className="preview-empty">No fee items added yet. Add an item and enter its rate to see it here.</div>}</div><div className="preview-totals"><div><span>Subtotal</span><strong>{money(subtotal)}</strong></div><div><span>Discount</span><strong>{money(bill.discount)}</strong></div><div><span>Total fee</span><strong>{money(total)}</strong></div><div><span>Paid</span><strong>{money(bill.paid)}</strong></div><div className="preview-balance"><span>Balance due</span><strong>{money(balance)}</strong></div></div><div className="modal-actions"><Button variant="outline" onClick={() => setPreview(false)}>Back to edit</Button><Button variant="default" onClick={() => { setPreview(false); window.print() }}><Printer size={16}/> Print / Save PDF</Button></div></div></div>}
+    {preview && <div className="modal-backdrop no-print" onMouseDown={e => { if (e.target === e.currentTarget) setPreview(false) }}><div className="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"><div className="modal-header"><div><span className="eyebrow">RECEIPT REVIEW</span><h2 id="preview-title">Bill preview</h2><p>Review items and amounts before printing.</p></div><Button variant="ghost" size="icon" onClick={() => setPreview(false)} aria-label="Close preview"><X size={18}/></Button></div><div className="preview-summary"><div><span>Student</span><strong>{bill.studentName || 'Not entered'}</strong></div><div><span>Receipt</span><strong>{bill.receiptNo || 'Not set'}</strong></div><div><span>Date</span><strong>{dateLabel(bill.billDate)}</strong></div><div><span>Instrument</span><strong>{bill.instrument || 'Not selected'}</strong></div><div><span>Level</span><strong>{bill.level || 'Not selected'}</strong></div><div><span>Class time</span><strong>{bill.startTime || bill.endTime ? `${bill.startTime || '—'} to ${bill.endTime || '—'}` : 'Not set'}</strong></div></div><div className="preview-list"><div className="preview-list-header"><span>FEE ITEM</span><span>QTY</span><span>RATE</span><span>AMOUNT</span></div>{bill.items.filter(i => i.description || i.rate).map(item => <div className="preview-list-row" key={item.id}><span>{item.description || '(No description entered)'}</span><span>{item.qty}</span><span>{optionalMoney(item.rate)}</span><strong>{optionalMoney(feeAmount(item))}</strong></div>)}{bill.items.every(i => !i.description && !i.rate) && <div className="preview-empty">No fee items added yet. Add an item and enter its rate to see it here.</div>}</div><div className="preview-totals"><div><span>Subtotal</span><strong>{optionalMoney(hasFeeAmount ? subtotal : '')}</strong></div><div><span>Discount</span><strong>{optionalMoney(bill.discount)}</strong></div><div><span>Total fee</span><strong>{optionalMoney(hasTotal ? total : '')}</strong></div><div><span>Paid</span><strong>{optionalMoney(bill.paid)}</strong></div><div className="preview-balance"><span>Balance due</span><strong>{optionalMoney(hasBalance ? balance : '')}</strong></div></div><div className="modal-actions"><Button variant="outline" onClick={() => setPreview(false)}>Back to edit</Button><Button variant="default" onClick={() => { setPreview(false); window.print() }}><Printer size={16}/> Print / Save PDF</Button></div></div></div>}
   </main>
 }
