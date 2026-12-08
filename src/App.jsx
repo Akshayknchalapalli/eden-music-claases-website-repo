@@ -7,6 +7,8 @@ import { Card } from './components/ui/card'
 import logoAsset from './assets/eden-logo.webp'
 
 const blankItem = () => ({ id: crypto.randomUUID(), description: '', qty: '', rate: '' })
+const savedBillKey = 'edenSchoolBill'
+const hasValue = (value) => value != null && value !== ''
 
 const blankBill = () => ({
   receiptNo: '',
@@ -42,6 +44,9 @@ export default function App() {
   const [bill, setBill] = useState(blankBill)
   const [preview, setPreview] = useState(false)
   const [notice, setNotice] = useState('')
+  const { items, schoolAddress, ...receiptFields } = bill
+  const hasBillEntries = Object.values(receiptFields).some(hasValue) ||
+    items.some(({ description, qty, rate }) => [description, qty, rate].some(hasValue))
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 3200); return () => window.clearTimeout(timer) }, [notice])
   useEffect(() => { const closeOnEscape = event => { if (event.key === 'Escape') setPreview(false) }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape) }, [])
   const subtotal = useMemo(() => bill.items.reduce((sum, item) => sum + (feeAmount(item) || 0), 0), [bill.items])
@@ -56,25 +61,50 @@ export default function App() {
   const updateItem = (id, key, value) => setBill(current => ({ ...current, items: current.items.map(item => item.id === id ? { ...item, [key]: value } : item) }))
   const addItem = () => setBill(current => ({ ...current, items: [...current.items, blankItem()] }))
   const removeItem = (id) => setBill(current => ({ ...current, items: current.items.length > 1 ? current.items.filter(item => item.id !== id) : [blankItem()] }))
-  const newBill = () => { setBill(blankBill()); setNotice('New receipt started') }
-  const clearForm = () => { setBill({ ...blankBill(), schoolAddress: bill.schoolAddress }); setNotice('Form cleared') }
-  const saveBill = () => { localStorage.setItem('edenSchoolBill', JSON.stringify(bill)); setNotice('Receipt saved on this device') }
-  const loadBill = () => { const saved = localStorage.getItem('edenSchoolBill'); if (!saved) { setNotice('No saved receipt found on this device'); return } try { const { logo: _legacyLogo, ...savedBill } = JSON.parse(saved) ?? {}; setBill({ ...blankBill(), ...savedBill }); setNotice('Saved receipt loaded') } catch { setNotice('Saved receipt could not be read') } }
+  const newBill = () => {
+    if (!hasBillEntries) return
+    setBill(blankBill())
+    setNotice('New receipt started')
+  }
+  const clearForm = () => { setBill({ ...blankBill(), schoolAddress }); setNotice('Form cleared') }
+  const saveBill = () => {
+    if (!hasBillEntries) return
+    try {
+      localStorage.setItem(savedBillKey, JSON.stringify(bill))
+      setNotice('Bill saved in this browser')
+    } catch {
+      setNotice('Bill could not be saved in this browser')
+    }
+  }
+  const loadBill = () => {
+    try {
+      const saved = localStorage.getItem(savedBillKey)
+      if (!saved) {
+        setNotice('No saved bill in this browser')
+        return
+      }
+      const { logo: _legacyLogo, ...savedBill } = JSON.parse(saved) ?? {}
+      setBill({ ...blankBill(), ...savedBill })
+      setNotice('Saved bill loaded')
+    } catch {
+      setNotice('Saved bill could not be loaded')
+    }
+  }
 
   return <main className="app-shell">
     <div className="toolbar no-print">
       <div className="toolbar-brand"><div className="toolbar-mark"><Music2 size={19}/></div><div><strong>Eden School of Music</strong><small>Student fee receipt</small></div></div>
       <div className="toolbar-actions">
         <Button variant="outline" className="tool-button" onClick={() => setPreview(true)}><Eye size={16}/> Preview</Button>
-        <Button variant="outline" className="tool-button" onClick={newBill}><FilePlus2 size={16}/> New Bill</Button>
-        <Button variant="outline" className="tool-button" onClick={saveBill}><Save size={16}/> Save Bill</Button>
+        <Button variant="outline" className="tool-button" disabled={!hasBillEntries} onClick={newBill}><FilePlus2 size={16}/> New Bill</Button>
+        <Button variant="outline" className="tool-button" disabled={!hasBillEntries} onClick={saveBill}><Save size={16}/> Save Bill</Button>
         <Button variant="outline" className="tool-button" onClick={loadBill}><Download size={16}/> Load Saved</Button>
         <Button variant="ghost" className="tool-button clear-button" onClick={clearForm}><Trash2 size={15}/> Clear</Button>
         <Button variant="gold" className="print-button" onClick={() => window.print()}><Printer size={16}/> Print / Save PDF</Button>
       </div>
     </div>
     <div className="page-wrap">
-      <div className="workspace-title no-print"><div><p className="eyebrow">ADMINISTRATION <span>•</span> BILLING</p><h1>Student fee receipt</h1><p className="subtitle">Prepare a polished payment record for your music students.</p></div><div className="secure-badge"><span></span>Saved locally on this device</div></div>
+      <div className="workspace-title no-print"><div><p className="eyebrow">ADMINISTRATION <span>•</span> BILLING</p><h1>Student fee receipt</h1><p className="subtitle">Prepare a polished payment record for your music students.</p></div><div className="secure-badge"><span></span>One saved bill per browser</div></div>
       <Card className="receipt-sheet">
         <div className="receipt-topline"/>
         <header className="receipt-header">
