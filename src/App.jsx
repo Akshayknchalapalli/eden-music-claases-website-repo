@@ -4,7 +4,7 @@ import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Select } from './components/ui/select'
 import { Card } from './components/ui/card'
-import logoAsset from './assets/eden-logo.jpg'
+import logoAsset from './assets/eden-logo.webp'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const makeReceipt = () => `ESM-${String(Date.now()).slice(-6)}`
@@ -54,7 +54,7 @@ export default function App() {
         <div className="receipt-topline"/>
         <header className="receipt-header">
           <div className="brand-block">
-            {bill.logo ? <img className="school-logo uploaded-logo" src={bill.logo} alt="Uploaded school logo"/> : <img className="school-logo" src={logoAsset} alt="Eden School of Music logo"/>}
+            {bill.logo ? <img className="school-logo uploaded-logo" src={bill.logo} alt="Uploaded school logo"/> : <img className="school-logo default-school-logo" src={logoAsset} alt="Eden School of Music logo"/>}
             <div className="tagline">LEARN <i>•</i> PRACTICE <i>•</i> GROW</div>
             <Button variant="ghost" size="sm" className="upload-logo no-print" onClick={() => logoRef.current?.click()}><ImagePlus size={14}/> Change logo</Button>
             <input ref={logoRef} type="file" accept="image/*" hidden onChange={uploadLogo}/>
