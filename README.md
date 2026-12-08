@@ -15,7 +15,7 @@ npm run dev
 - Add and remove fee rows; amounts, subtotal, total, balance, and payment status update as you type.
 - Preview the receipt before printing.
 - Save and load the current receipt in this browser's local storage.
-- Start a new receipt, clear the form, or upload a replacement school logo.
+- Start a new receipt or clear the form.
 - Print or save a PDF using the browser's print dialog.
 
 Bill data is stored locally in the current browser when Save Bill is used.

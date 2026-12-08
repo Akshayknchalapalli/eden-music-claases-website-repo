@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Check, ChevronDown, CircleDollarSign, Download, Eye, FilePlus2, FileText, ImagePlus, Music2, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, Check, ChevronDown, CircleDollarSign, Download, Eye, FilePlus2, FileText, Music2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Select } from './components/ui/select'
@@ -8,7 +8,7 @@ import logoAsset from './assets/eden-logo.webp'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const makeReceipt = () => `ESM-${String(Date.now()).slice(-6)}`
-const blankBill = () => ({ receiptNo: makeReceipt(), billDate: today(), academicYear: '2026–2027', dueDate: '', studentName: '', guardian: '', mobile: '', level: '', instrument: '', batch: '', startTime: '', endTime: '', items: [{ id: crypto.randomUUID(), description: 'Monthly Music Tuition Fee', qty: 1, rate: '' }], discount: 0, paid: 0, paymentMode: 'Cash', transactionId: '', receivedBy: 'Joshua Jonathan', notes: '', logo: '', schoolAddress: 'Door No. 50-40-26, Bhanu Prakash Nilayam, 2nd Floor, Konaseema Street, TPT Colony, Seethamadhara, Opp. AP Grameena Bank, Visakhapatnam, AP – 530013, India' })
+const blankBill = () => ({ receiptNo: makeReceipt(), billDate: today(), academicYear: '2026–2027', dueDate: '', studentName: '', guardian: '', mobile: '', level: '', instrument: '', batch: '', startTime: '', endTime: '', items: [{ id: crypto.randomUUID(), description: 'Monthly Music Tuition Fee', qty: 1, rate: '' }], discount: 0, paid: 0, paymentMode: 'Cash', transactionId: '', receivedBy: 'Joshua Jonathan', notes: '', schoolAddress: 'Door No. 50-40-26, Bhanu Prakash Nilayam, 2nd Floor, Konaseema Street, TPT Colony, Seethamadhara, Opp. AP Grameena Bank, Visakhapatnam, AP – 530013, India' })
 const money = (value) => `₹${(Number(value) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const dateLabel = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
@@ -19,7 +19,6 @@ export default function App() {
   const [bill, setBill] = useState(blankBill)
   const [preview, setPreview] = useState(false)
   const [notice, setNotice] = useState('')
-  const logoRef = useRef(null)
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setNotice(''), 3200); return () => window.clearTimeout(timer) }, [notice])
   useEffect(() => { const closeOnEscape = event => { if (event.key === 'Escape') setPreview(false) }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape) }, [])
   const subtotal = useMemo(() => bill.items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.rate) || 0), 0), [bill.items])
@@ -33,8 +32,7 @@ export default function App() {
   const newBill = () => { setBill(blankBill()); setNotice('New receipt started') }
   const clearForm = () => { const next = blankBill(); next.receiptNo = ''; next.billDate = ''; next.items = [{ id: crypto.randomUUID(), description: '', qty: 1, rate: '' }]; next.academicYear = ''; next.receivedBy = ''; next.schoolAddress = bill.schoolAddress; setBill(next); setNotice('Form cleared') }
   const saveBill = () => { localStorage.setItem('edenSchoolBill', JSON.stringify(bill)); setNotice('Receipt saved on this device') }
-  const loadBill = () => { const saved = localStorage.getItem('edenSchoolBill'); if (!saved) { setNotice('No saved receipt found on this device'); return } try { const parsed = JSON.parse(saved); setBill({ ...blankBill(), ...parsed }); setNotice('Saved receipt loaded') } catch { setNotice('Saved receipt could not be read') } }
-  const uploadLogo = (event) => { const file = event.target.files?.[0]; if (!file) return; if (!file.type.startsWith('image/')) { setNotice('Choose an image file for the logo'); return } const reader = new FileReader(); reader.onload = () => { update('logo', reader.result); setNotice('School logo updated') }; reader.readAsDataURL(file); event.target.value = '' }
+  const loadBill = () => { const saved = localStorage.getItem('edenSchoolBill'); if (!saved) { setNotice('No saved receipt found on this device'); return } try { const { logo: _legacyLogo, ...savedBill } = JSON.parse(saved) ?? {}; setBill({ ...blankBill(), ...savedBill }); setNotice('Saved receipt loaded') } catch { setNotice('Saved receipt could not be read') } }
 
   return <main className="app-shell">
     <div className="toolbar no-print">
@@ -54,10 +52,8 @@ export default function App() {
         <div className="receipt-topline"/>
         <header className="receipt-header">
           <div className="brand-block">
-            {bill.logo ? <img className="school-logo uploaded-logo" src={bill.logo} alt="Uploaded school logo"/> : <img className="school-logo default-school-logo" src={logoAsset} alt="Eden School of Music logo"/>}
+            <img className="school-logo default-school-logo" src={logoAsset} alt="Eden School of Music logo"/>
             <div className="tagline">LEARN <i>•</i> PRACTICE <i>•</i> GROW</div>
-            <Button variant="ghost" size="sm" className="upload-logo no-print" onClick={() => logoRef.current?.click()}><ImagePlus size={14}/> Change logo</Button>
-            <input ref={logoRef} type="file" accept="image/*" hidden onChange={uploadLogo}/>
           </div>
           <div className="school-contact"><div className="contact-label">STUDENT FEE RECEIPT</div><div>Music Lessons <i>•</i> Instrument Training</div><div className="school-address">{bill.schoolAddress}</div><div><strong>Contact:</strong> 9849982367 / 7799184847</div></div>
         </header>
